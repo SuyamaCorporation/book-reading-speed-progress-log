@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>読書速度・進捗ログ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen">
+<div class="max-w-3xl mx-auto p-4">
+  <h1 class="text-2xl font-bold text-center mb-1 text-orange-400">📚 読書速度・進捗ログ</h1>
+  <p class="text-center text-slate-400 text-sm mb-6">書籍を登録してセッションを記録し、読了予測日を確認</p>
+
+  <!-- Book list / selector -->
+  <div class="bg-slate-800 rounded-xl p-4 mb-4">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="text-sm font-bold text-slate-300">📖 書籍管理</h2>
+      <button id="btn-add-book" class="bg-orange-700 hover:bg-orange-600 text-white text-xs px-3 py-1.5 rounded" aria-label="書籍を追加">＋ 書籍追加</button>
+    </div>
+    <div id="book-list" class="space-y-2"></div>
+  </div>
+
+  <!-- Add book modal-like section -->
+  <div id="add-book-panel" class="hidden bg-slate-700 rounded-xl p-4 mb-4 border border-orange-700">
+    <h3 class="text-sm font-bold text-orange-300 mb-3">新規書籍を登録</h3>
+    <div class="grid grid-cols-2 gap-3 mb-3">
+      <div class="col-span-2">
+        <label class="text-xs text-slate-400 block mb-1">書籍タイトル</label>
+        <input id="inp-book-title" type="text" maxlength="80" placeholder="Clean Code" class="w-full bg-slate-600 rounded px-3 py-2 text-sm text-white" aria-label="書籍タイトル">
+      </div>
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">総ページ数</label>
+        <input id="inp-book-pages" type="number" min="1" max="5000" placeholder="350" class="w-full bg-slate-600 rounded px-3 py-2 text-sm text-white" aria-label="総ページ数">
+      </div>
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">著者名</label>
+        <input id="inp-book-author" type="text" maxlength="50" placeholder="Robert C. Martin" class="w-full bg-slate-600 rounded px-3 py-2 text-sm text-white" aria-label="著者名">
+      </div>
+    </div>
+    <div class="flex gap-2">
+      <button id="btn-save-book" class="flex-1 bg-orange-600 hover:bg-orange-500 text-white rounded-lg py-2 text-sm font-bold" aria-label="書籍を保存">保存</button>
+      <button id="btn-cancel-book" class="flex-1 bg-slate-600 hover:bg-slate-500 text-white rounded-lg py-2 text-sm" aria-label="キャンセル">キャンセル</button>
+    </div>
+  </div>
+
+  <!-- Session log (shown when book selected) -->
+  <div id="session-panel" class="hidden">
+    <div class="bg-slate-800 rounded-xl p-4 mb-4">
+      <h2 class="text-sm font-bold text-slate-300 mb-3">📊 現在の書籍: <span id="cur-book-title" class="text-orange-300"></span></h2>
+      <!-- Progress display -->
+      <div class="grid grid-cols-4 gap-3 mb-4" id="book-stats"></div>
+      <!-- Progress bar -->
+      <div class="mb-4">
+        <div class="flex justify-between text-xs text-slate-400 mb-1">
+          <span>進捗</span>
+          <span id="progress-pct">0%</span>
+        </div>
+        <div class="w-full bg-slate-700 rounded-full h-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="progress-wrap">
+          <div id="progress-bar" class="bg-orange-500 h-3 rounded-full transition-all duration-500" style="width:0%"></div>
+        </div>
+      </div>
+      <!-- Session input -->
+      <h3 class="text-xs font-bold text-slate-400 mb-2">📝 読書セッションを追加</h3>
+      <div class="grid grid-cols-3 gap-3 mb-3">
+        <div>
+          <label class="text-xs text-slate-500 block mb-1">読了ページ</label>
+          <input id="inp-sess-pages" type="number" min="1" max="5000" placeholder="50" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="読了ページ数">
+        </div>
+        <div>
+          <label class="text-xs text-slate-500 block mb-1">経過分数</label>
+          <input id="inp-sess-minutes" type="number" min="1" max="600" placeholder="30" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="読書時間分">
+        </div>
+        <div>
+          <label class="text-xs text-slate-500 block mb-1">日付</label>
+          <input id="inp-sess-date" type="date" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="読書日付">
+        </div>
+      </div>
+      <button id="btn-add-session" class="w-full bg-orange-600 hover:bg-orange-500 text-white rounded-lg py-2 text-sm font-bold" aria-label="セッションを記録">セッション記録</button>
+      <p id="sess-error" class="text-yellow-400 text-xs mt-2 hidden" role="alert"></p>
+    </div>
+
+    <!-- Session history -->
+    <div class="bg-slate-800 rounded-xl overflow-hidden mb-4">
+      <div class="px-4 py-3 border-b border-slate-700 flex justify-between items-center">
+        <h3 class="text-sm font-bold text-slate-300">📋 セッション履歴</h3>
+        <button id="btn-del-last-session" class="text-xs text-red-400 hover:text-red-300" aria-label="最後のセッションを削除">最後を削除</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm" role="table">
+          <thead class="bg-slate-700">
+            <tr>
+              <th class="px-3 py-2 text-left text-xs text-slate-400">日付</th>
+              <th class="px-3 py-2 text-right text-xs text-slate-400">ページ</th>
+              <th class="px-3 py-2 text-right text-xs text-slate-400">時間</th>
+              <th class="px-3 py-2 text-right text-xs text-slate-400">速度</th>
+            </tr>
+          </thead>
+          <tbody id="session-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+  const STORAGE_KEY = 'reading_log_v1';
+  let selectedBookId = null;
+
+  function loadData() {
+    try { const d = localStorage.getItem(STORAGE_KEY); if (d) { const p = JSON.parse(d); if (p && p.books) return p; } } catch(e) {}
+    return { books: [], sessions: {} };
+  }
+  function saveData(d) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch(e) {} }
+
+  function renderBookList() {
+    const data = loadData();
+    const container = document.getElementById('book-list');
+    container.innerHTML = '';
+    if (data.books.length === 0) {
+      const p = document.createElement('p'); p.className = 'text-slate-500 text-sm text-center py-4';
+      p.textContent = '書籍が登録されていません。上のボタンから追加してください。';
+      container.appendChild(p); return;
+    }
+    data.books.forEach(book => {
+      const sessions = data.sessions[book.id] || [];
+      const readPages = sessions.reduce((s,r) => s + r.pages, 0);
+      const pct = Math.min(100, Math.round(readPages / book.total * 100));
+      const isSelected = book.id === selectedBookId;
+
+      const div = document.createElement('div');
+      div.className = 'flex items-center gap-3 p-3 rounded-lg cursor-pointer ' + (isSelected ? 'bg-orange-900/50 border border-orange-600' : 'bg-slate-700 hover:bg-slate-600');
+      div.setAttribute('role', 'button'); div.setAttribute('tabindex', '0');
+      div.setAttribute('aria-label', book.title + 'を選択');
+
+      const info = document.createElement('div'); info.className = 'flex-1 min-w-0';
+      const title = document.createElement('div'); title.className = 'text-sm font-bold text-white truncate'; title.textContent = book.title;
+      const meta = document.createElement('div'); meta.className = 'text-xs text-slate-400';
+      meta.textContent = (book.author || '不明') + ' · ' + book.total + 'ページ';
+      const progRow = document.createElement('div'); progRow.className = 'flex items-center gap-2 mt-1';
+      const progBar = document.createElement('div'); progBar.className = 'flex-1 h-1.5 bg-slate-600 rounded-full';
+      const progFill = document.createElement('div'); progFill.className = 'h-1.5 bg-orange-500 rounded-full'; progFill.style.width = pct + '%';
+      progBar.appendChild(progFill);
+      const pctSpan = document.createElement('span'); pctSpan.className = 'text-xs text-orange-400'; pctSpan.textContent = pct + '%';
+      progRow.appendChild(progBar); progRow.appendChild(pctSpan);
+      info.appendChild(title); info.appendChild(meta); info.appendChild(progRow);
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'text-slate-500 hover:text-red-400 text-xs shrink-0';
+      delBtn.textContent = '🗑';
+      delBtn.setAttribute('aria-label', book.title + 'を削除');
+      delBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (confirm(book.title + 'を削除しますか？（セッション履歴も消えます）')) {
+          const d = loadData();
+          d.books = d.books.filter(b => b.id !== book.id);
+          delete d.sessions[book.id];
+          saveData(d);
+          if (selectedBookId === book.id) { selectedBookId = null; document.getElementById('session-panel').classList.add('hidden'); }
+          renderBookList();
+        }
+      });
+
+      div.appendChild(info); div.appendChild(delBtn);
+      div.addEventListener('click', () => { selectedBookId = book.id; renderBookList(); renderSessionPanel(); });
+      div.addEventListener('keydown', e => { if (e.key === 'Enter') div.click(); });
+      container.appendChild(div);
+    });
+  }
+
+  function renderSessionPanel() {
+    const data = loadData();
+    const book = data.books.find(b => b.id === selectedBookId);
+    if (!book) return;
+    const sessions = data.sessions[book.id] || [];
+    const readPages = sessions.reduce((s,r) => s + r.pages, 0);
+    const totalMin = sessions.reduce((s,r) => s + r.minutes, 0);
+    const pct = Math.min(100, Math.round(readPages / book.total * 100));
+    const pagesPerHour = totalMin > 0 ? Math.round((readPages / totalMin) * 60) : null;
+    const remaining = Math.max(0, book.total - readPages);
+    const daysToFinish = (pagesPerHour && pagesPerHour > 0) ? Math.ceil((remaining / pagesPerHour) / 1) : null; // hours
+    const hoursToFinish = pagesPerHour ? Math.ceil(remaining / pagesPerHour) : null;
+
+    const today = new Date();
+    let finishDate = null;
+    if (hoursToFinish !== null) {
+      const d = new Date(today);
+      // Assume 1 hour per day reading pace
+      d.setDate(d.getDate() + hoursToFinish);
+      finishDate = d.toLocaleDateString('ja-JP');
+    }
+
+    document.getElementById('session-panel').classList.remove('hidden');
+    document.getElementById('cur-book-title').textContent = book.title;
+    document.getElementById('progress-pct').textContent = pct + '%';
+    document.getElementById('progress-bar').style.width = pct + '%';
+    document.getElementById('progress-wrap').setAttribute('aria-valuenow', pct);
+
+    const statsContainer = document.getElementById('book-stats');
+    statsContainer.innerHTML = '';
+    [
+      ['読了ページ', readPages + ' / ' + book.total, 'text-orange-300'],
+      ['速度', pagesPerHour ? pagesPerHour + 'P/h' : '—', 'text-yellow-300'],
+      ['残りページ', remaining + 'P', 'text-slate-300'],
+      ['読了予測', finishDate || (pct >= 100 ? '完了！' : '—'), pct >= 100 ? 'text-green-400' : 'text-blue-300'],
+    ].forEach(([label, val, cls]) => {
+      const div = document.createElement('div'); div.className = 'bg-slate-700 rounded-lg p-3 text-center';
+      const l = document.createElement('div'); l.className = 'text-xs text-slate-500 mb-1'; l.textContent = label;
+      const v = document.createElement('div'); v.className = 'text-sm font-bold ' + cls; v.textContent = val;
+      div.appendChild(l); div.appendChild(v); statsContainer.appendChild(div);
+    });
+
+    // Session history
+    const tbody = document.getElementById('session-tbody');
+    tbody.innerHTML = '';
+    if (sessions.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td'); td.colSpan = 4; td.className = 'text-center py-6 text-slate-500';
+      td.textContent = 'セッションがありません';
+      tr.appendChild(td); tbody.appendChild(tr); return;
+    }
+    sessions.slice().reverse().forEach(sess => {
+      const spd = Math.round((sess.pages / sess.minutes) * 60);
+      const tr = document.createElement('tr'); tr.className = 'border-b border-slate-700';
+      function td(t, cls) { const el = document.createElement('td'); el.className = 'px-3 py-2 ' + (cls||''); el.textContent = t; return el; }
+      tr.appendChild(td(sess.date, 'text-xs text-slate-400'));
+      tr.appendChild(td(sess.pages + 'P', 'text-right'));
+      tr.appendChild(td(sess.minutes + '分', 'text-right text-slate-400'));
+      tr.appendChild(td(spd + 'P/h', 'text-right text-yellow-400'));
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('btn-add-book').addEventListener('click', () => {
+    document.getElementById('add-book-panel').classList.toggle('hidden');
+  });
+  document.getElementById('btn-cancel-book').addEventListener('click', () => {
+    document.getElementById('add-book-panel').classList.add('hidden');
+  });
+  document.getElementById('btn-save-book').addEventListener('click', () => {
+    const title = document.getElementById('inp-book-title').value.trim();
+    const pages = parseInt(document.getElementById('inp-book-pages').value);
+    const author = document.getElementById('inp-book-author').value.trim();
+    if (!title) { alert('タイトルを入力してください'); return; }
+    if (isNaN(pages) || pages < 1) { alert('ページ数を入力してください'); return; }
+    const data = loadData();
+    const id = 'book_' + Date.now();
+    data.books.push({ id, title, total: pages, author });
+    data.sessions[id] = [];
+    saveData(data);
+    document.getElementById('inp-book-title').value = '';
+    document.getElementById('inp-book-pages').value = '';
+    document.getElementById('inp-book-author').value = '';
+    document.getElementById('add-book-panel').classList.add('hidden');
+    selectedBookId = id;
+    renderBookList(); renderSessionPanel();
+  });
+
+  document.getElementById('btn-add-session').addEventListener('click', () => {
+    const pages = parseInt(document.getElementById('inp-sess-pages').value);
+    const minutes = parseInt(document.getElementById('inp-sess-minutes').value);
+    const date = document.getElementById('inp-sess-date').value;
+    const err = document.getElementById('sess-error');
+    if (!selectedBookId) return;
+    if (isNaN(pages) || pages < 1) { err.textContent = 'ページ数を入力してください'; err.classList.remove('hidden'); return; }
+    if (isNaN(minutes) || minutes < 1) { err.textContent = '読書時間を入力してください'; err.classList.remove('hidden'); return; }
+    if (!date) { err.textContent = '日付を入力してください'; err.classList.remove('hidden'); return; }
+    err.classList.add('hidden');
+    const data = loadData();
+    if (!data.sessions[selectedBookId]) data.sessions[selectedBookId] = [];
+    data.sessions[selectedBookId].push({ pages, minutes, date });
+    saveData(data);
+    document.getElementById('inp-sess-pages').value = '';
+    document.getElementById('inp-sess-minutes').value = '';
+    renderBookList(); renderSessionPanel();
+  });
+
+  document.getElementById('btn-del-last-session').addEventListener('click', () => {
+    if (!selectedBookId) return;
+    const data = loadData();
+    const sessions = data.sessions[selectedBookId];
+    if (!sessions || sessions.length === 0) return;
+    if (confirm('最後のセッションを削除しますか？')) {
+      sessions.pop(); saveData(data); renderBookList(); renderSessionPanel();
+    }
+  });
+
+  // Init
+  const d = new Date(); document.getElementById('inp-sess-date').value = d.toISOString().slice(0,10);
+  renderBookList();
+})();
+</script>
+</body>
+</html>
